@@ -29,6 +29,9 @@ export const IntroScreen = ({ onStart }: IntroScreenProps) => {
                 transition={{ delay: 0.3, duration: 0.8 }}
                 className="space-y-6"
               >
+                <div className="text-sm font-mono text-primary/50 uppercase tracking-widest mb-4">
+                  Zyxware Human Centric Lab
+                </div>
                 <h1 className="text-4xl md:text-6xl font-display font-bold text-foreground tracking-tight">
                   This is not training.
                 </h1>

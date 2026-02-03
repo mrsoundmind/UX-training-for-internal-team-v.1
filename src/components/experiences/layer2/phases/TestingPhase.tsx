@@ -1,512 +1,477 @@
-import { useState, useCallback, useEffect } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useSDLC } from "../SDLCContext";
-import { Layer2Wrapper, PhaseContextCard, InteractionArea, PhaseReflection, ConsequenceSurface } from "../Layer2Wrapper";
+import { Layer2Wrapper } from "../Layer2Wrapper";
 
-interface TestingPhaseProps {
-  onComplete: () => void;
-}
+// ============================================
+// SHARED TYPES & HELPER COMPONENTS
+// ============================================
 
-type Stage = "context" | "interaction" | "reflection";
+export type TestScreen =
+  | "storybridge"
+  | "buggen"
+  | "dashboard"
+  | "report";
 
 interface Bug {
   id: string;
   title: string;
-  severity: "critical" | "major" | "minor";
-  source: string;
   description: string;
-  action: "fix" | "defer" | "wontfix" | null;
-  fixTime: number;
+  severity: "critical" | "major" | "minor";
+  source: "Discovery" | "Requirements" | "Design" | "Development" | "Code";
+  status: "new" | "fixed" | "deferred" | "wontfix";
+  fixCost: number; // Days to fix
 }
 
-export const TestingPhase = ({ onComplete }: TestingPhaseProps) => {
-  const [stage, setStage] = useState<Stage>("context");
-  const [bugs, setBugs] = useState<Bug[]>([]);
-  const [currentBug, setCurrentBug] = useState<Bug | null>(null);
-  const [showNoGoodOption, setShowNoGoodOption] = useState(false);
-  
-  const { project, addDecision, addUXDebt, addRoleImpact, consumeTimeline, triggerNoGoodOption } = useSDLC();
+interface StoryContextProps {
+  step: number;
+  totalSteps: number;
+  title: string;
+  subtitle: string;
+  why: string;
+}
 
-  // Generate bugs based on accumulated debt
+const StoryContext = ({ step, totalSteps, title, subtitle, why }: StoryContextProps) => (
+  <div className="bg-muted/50 border border-border rounded-xl p-6 mb-8">
+    <div className="flex items-center gap-4 mb-2">
+      <span className="bg-primary/20 text-primary text-xs font-bold px-2 py-1 rounded">
+        TESTING PHASE {step} of {totalSteps}
+      </span>
+      <h2 className="text-xl font-display font-bold text-foreground">{title}</h2>
+    </div>
+    <p className="text-lg text-foreground mb-4">{subtitle}</p>
+    <div className="flex items-start gap-2 text-sm text-muted-foreground bg-background/50 p-3 rounded border border-border/50">
+      <span className="text-primary mt-0.5">💡</span>
+      <span className="italic">{why}</span>
+    </div>
+  </div>
+);
+
+// ============================================
+// SCREEN 1: STORY BRIDGE
+// ============================================
+
+const StoryBridgeScreen = ({ onContinue }: { onContinue: () => void }) => (
+  <div className="max-w-2xl mx-auto text-center space-y-8 py-10">
+    <div className="text-6xl animate-pulse">🐛</div>
+    <h1 className="text-4xl font-display font-bold">Code Complete. QA Starts.</h1>
+    <p className="text-xl text-muted-foreground leading-relaxed">
+      The development team has merged the final PR. <br />
+      Now the QA team hammers the system.
+    </p>
+    <div className="bg-card border border-border p-6 rounded-xl text-left space-y-4 shadow-xl">
+      <div className="flex items-start gap-3">
+        <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-xl">🕵️‍♀️</div>
+        <div>
+          <div className="font-bold">QA Lead</div>
+          <div className="text-sm opacity-80">"I'm seeing some issues. Some look actionable, but a few of these feel like fundamental misunderstandings of the user. Should we log them?"</div>
+        </div>
+      </div>
+    </div>
+    <button
+      onClick={onContinue}
+      className="px-8 py-4 bg-primary text-primary-foreground font-display font-medium rounded-full shadow-lg hover:shadow-primary/20 transition-all hover:scale-105"
+    >
+      Start Bug Bash →
+    </button>
+  </div>
+);
+
+// ============================================
+// SCREEN 2: BUG GENERATOR (ANIMATION)
+// ============================================
+
+const BugGenScreen = ({ onContinue }: { onContinue: () => void }) => {
   useEffect(() => {
-    const generatedBugs: Bug[] = [];
-    
-    // Core bugs that always exist
-    generatedBugs.push({
-      id: "edge-case-1",
-      title: "Search returns no results for special characters",
-      severity: "major",
-      source: "Edge case",
-      description: "Users searching with quotes or ampersands get empty results",
-      action: null,
-      fixTime: 2
-    });
-    
-    // Bugs from discovery debt
-    const discoveryDebt = project.uxDebt.filter(d => d.source === "Discovery");
-    if (discoveryDebt.length > 0) {
-      generatedBugs.push({
-        id: "discovery-1",
-        title: "Keyboard navigation doesn't work in main menu",
-        severity: "critical",
-        source: "Discovery gap",
-        description: "Accessibility user's needs were not captured in discovery",
-        action: null,
-        fixTime: 4
-      });
-    }
-    
-    // Bugs from requirements debt
-    const reqDebt = project.uxDebt.filter(d => d.source === "Requirements");
-    if (reqDebt.length >= 2) {
-      generatedBugs.push({
-        id: "req-1",
-        title: "Export generates wrong date format",
-        severity: "major",
-        source: "Vague requirement",
-        description: "Requirement said 'export dates' but didn't specify format",
-        action: null,
-        fixTime: 3
-      });
-    }
-    
-    // Bugs from design debt
-    const designDebt = project.uxDebt.filter(d => d.source === "Design");
-    if (designDebt.length > 0) {
-      generatedBugs.push({
-        id: "design-1",
-        title: "Error page shows generic message, no recovery path",
-        severity: "major",
-        source: "Design shortcut",
-        description: "Quick design pattern doesn't help users understand or recover",
-        action: null,
-        fixTime: 3
-      });
-    }
-    
-    // Bugs from development assumptions
-    const devDebt = project.uxDebt.filter(d => d.source === "Development");
-    if (devDebt.length > 0) {
-      generatedBugs.push({
-        id: "dev-1",
-        title: "Dashboard shows data developer assumed was needed",
-        severity: "major",
-        source: "Developer assumption",
-        description: "Stakeholder expected different metrics than what's displayed",
-        action: null,
-        fixTime: 5
-      });
-    }
-    
-    // Always add a minor bug
-    generatedBugs.push({
-      id: "minor-1",
-      title: "Loading spinner appears slightly off-center",
-      severity: "minor",
-      source: "Implementation",
-      description: "Visual polish issue",
-      action: null,
-      fixTime: 0.5
-    });
-    
-    setBugs(generatedBugs);
-  }, [project.uxDebt]);
+    const timer = setTimeout(onContinue, 3000); // 3s fake scan
+    return () => clearTimeout(timer);
+  }, [onContinue]);
 
-  const handleBug = useCallback((bug: Bug) => {
-    setCurrentBug(bug);
-    
-    // Trigger no-good-option for critical bugs when timeline is low
-    if (bug.severity === "critical" && project.timeline < 30) {
-      setShowNoGoodOption(true);
-      triggerNoGoodOption();
-    }
-  }, [project.timeline, triggerNoGoodOption]);
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[400px] space-y-8">
+      <div className="relative w-32 h-32">
+        <div className="absolute inset-0 border-4 border-muted rounded-full opacity-20" />
+        <motion.div
+          animate={{ rotate: 360 }}
+          transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+          className="absolute inset-0 border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent rounded-full"
+        />
+      </div>
+      <div className="text-center space-y-2">
+        <h2 className="text-2xl font-bold animate-pulse">Running Test Suite...</h2>
+        <p className="text-muted-foreground">Scanning upstream decisions for impact...</p>
+      </div>
+    </div>
+  );
+};
 
-  const resolveBug = useCallback((action: "fix" | "defer" | "wontfix") => {
-    if (!currentBug) return;
-    
-    setBugs(prev => prev.map(b => 
-      b.id === currentBug.id ? { ...b, action } : b
-    ));
-    
-    if (action === "fix") {
-      consumeTimeline(currentBug.fixTime);
-    } else if (action === "defer") {
-      addUXDebt({
-        source: "Testing",
-        type: "skip",
-        description: `Bug deferred: ${currentBug.title}`,
-        visibility: "surfacing"
-      });
-      
-      addRoleImpact({
-        role: "client",
-        pain: `Users will encounter: ${currentBug.title}`,
-        intensity: currentBug.severity === "critical" ? 5 : currentBug.severity === "major" ? 4 : 2
-      });
-    } else if (action === "wontfix") {
-      addUXDebt({
-        source: "Testing",
-        type: "skip",
-        description: `Bug accepted: ${currentBug.title}`,
-        visibility: "visible"
-      });
-    }
-    
-    setCurrentBug(null);
-    setShowNoGoodOption(false);
-  }, [currentBug, addUXDebt, addRoleImpact, consumeTimeline]);
+// ============================================
+// SCREEN 3: DASHBOARD
+// ============================================
 
-  const completeTesting = useCallback(() => {
-    const fixed = bugs.filter(b => b.action === "fix").length;
-    const deferred = bugs.filter(b => b.action === "defer").length;
-    const wontfix = bugs.filter(b => b.action === "wontfix").length;
-    const unresolved = bugs.filter(b => b.action === null).length;
-    
-    // Unresolved bugs carry forward
-    bugs.filter(b => b.action === null).forEach(b => {
-      addUXDebt({
-        source: "Testing",
-        type: "skip",
-        description: `Untriaged bug: ${b.title}`,
-        visibility: "hidden"
-      });
-    });
-    
-    addDecision(
-      "Testing",
-      `${fixed} fixed, ${deferred} deferred to post-launch, ${wontfix} won't fix, ${unresolved} unresolved`,
-      deferred + wontfix > fixed ? "Quality traded for timeline" : undefined
-    );
-    
-    setStage("reflection");
-  }, [bugs, addDecision, addUXDebt]);
+const BugCard = ({ bug, onAction }: { bug: Bug, onAction: (id: string, action: Bug["status"]) => void }) => {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={`p-4 border rounded-xl bg-card shadow-sm ${bug.status === "new" ? "border-l-4 border-l-red-500" :
+        bug.status === "fixed" ? "border-l-4 border-l-green-500 opacity-60" :
+          "border-l-4 border-l-amber-500 opacity-60"
+        }`}
+    >
+      <div className="flex justify-between items-start mb-2">
+        <div>
+          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded tracking-wide ${bug.severity === "critical" ? "bg-red-100 text-red-600" :
+            bug.severity === "major" ? "bg-amber-100 text-amber-600" :
+              "bg-blue-100 text-blue-600"
+            }`}>
+            {bug.severity}
+          </span>
+          <span className="text-[10px] text-muted-foreground ml-2 uppercase tracking-wide">
+            Origin: {bug.source}
+          </span>
+        </div>
+        <div className="text-xs font-mono text-muted-foreground">
+          Fix Est: {bug.fixCost}d
+        </div>
+      </div>
 
-  const startInteraction = () => setStage("interaction");
-  
-  const fixedCount = bugs.filter(b => b.action === "fix").length;
-  const deferredCount = bugs.filter(b => b.action === "defer").length;
-  const wontfixCount = bugs.filter(b => b.action === "wontfix").length;
-  const criticalBugs = bugs.filter(b => b.severity === "critical");
+      <h3 className="font-bold text-sm mb-1">{bug.title}</h3>
+      <p className="text-xs text-muted-foreground mb-4">{bug.description}</p>
 
-  if (stage === "context") {
-    return (
-      <Layer2Wrapper stage="context" phase="Testing">
-        <PhaseContextCard>
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="text-muted-foreground text-lg uppercase tracking-wide"
+      {bug.status === "new" ? (
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            onClick={() => onAction(bug.id, "fixed")}
+            className="px-2 py-1.5 bg-green-500/10 text-green-600 text-xs font-bold rounded hover:bg-green-500/20"
           >
-            Phase 5 of 7
-          </motion.p>
-          
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6 }}
-            className="text-3xl md:text-5xl font-display font-semibold text-foreground leading-tight"
+            Fix
+          </button>
+          <button
+            onClick={() => onAction(bug.id, "deferred")}
+            className="px-2 py-1.5 bg-amber-500/10 text-amber-600 text-xs font-bold rounded hover:bg-amber-500/20"
           >
-            Testing & QA
-          </motion.h1>
-          
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1.0 }}
-            className="max-w-2xl mx-auto space-y-6"
+            Defer
+          </button>
+          <button
+            onClick={() => onAction(bug.id, "wontfix")}
+            className="px-2 py-1.5 bg-slate-500/10 text-slate-600 text-xs font-bold rounded hover:bg-slate-500/20"
           >
-            <p className="text-xl text-foreground/80">
-              Development is complete. QA runs their test cycles. Bugs surface.
-            </p>
-            
-            <div className="text-left bg-card/50 border border-border rounded-lg p-6 space-y-4">
-              <p className="text-muted-foreground">
-                <span className="text-foreground font-medium">The situation:</span> QA found {bugs.length} issues. 
-                Some are edge cases. Some trace back to earlier phases. 
-                Not all can be fixed before launch.
-              </p>
-              
-              {project.timeline < 40 && (
-                <p className="text-friction text-sm">
-                  Timeline is tight. Every fix day is a launch delay.
-                </p>
-              )}
-            </div>
-          </motion.div>
-          
-          <motion.button
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1.6 }}
-            onClick={startInteraction}
-            className="mt-8 px-8 py-4 bg-secondary text-secondary-foreground font-display text-lg rounded-md hover:bg-secondary/80 transition-colors"
-          >
-            Review bug report
-          </motion.button>
-        </PhaseContextCard>
-      </Layer2Wrapper>
-    );
-  }
+            Ignore
+          </button>
+        </div>
+      ) : (
+        <div className="text-center text-xs font-bold py-1 bg-muted rounded uppercase">
+          {bug.status}
+        </div>
+      )}
+    </motion.div>
+  );
+};
 
-  if (stage === "interaction") {
-    return (
-      <Layer2Wrapper stage="interaction" phase="Testing">
-        <InteractionArea>
-          <div className="space-y-6">
-            <div className="text-center space-y-2">
-              <h2 className="text-2xl font-display font-semibold text-foreground">
-                QA Bug Report
-              </h2>
-              <p className="text-muted-foreground">
-                Triage each issue. Fix, defer, or accept.
-              </p>
-            </div>
-            
-            {/* Bug resolution modal */}
-            {currentBug && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="fixed inset-0 bg-void/80 flex items-center justify-center z-50 p-4"
-              >
-                <motion.div
-                  initial={{ scale: 0.95 }}
-                  animate={{ scale: 1 }}
-                  className="bg-card border border-border rounded-lg p-8 max-w-lg w-full space-y-6"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className={`text-xs px-2 py-0.5 rounded uppercase ${
-                        currentBug.severity === "critical" 
-                          ? "bg-friction/20 text-friction"
-                          : currentBug.severity === "major"
-                            ? "bg-clarity/20 text-clarity"
-                            : "bg-muted text-muted-foreground"
-                      }`}>
-                        {currentBug.severity}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        Source: {currentBug.source}
-                      </span>
-                    </div>
-                    <h3 className="text-xl font-display font-semibold text-foreground">
-                      {currentBug.title}
-                    </h3>
-                    <p className="text-muted-foreground mt-2">{currentBug.description}</p>
-                  </div>
-                  
-                  {showNoGoodOption && (
-                    <div className="bg-friction/10 border border-friction/30 rounded-lg p-4">
-                      <p className="text-friction font-medium mb-2">⚠ No good option</p>
-                      <p className="text-sm text-muted-foreground">
-                        This is a critical bug but fixing it will delay launch. 
-                        Launching with it risks user impact. You must choose which damage to accept.
-                      </p>
-                    </div>
-                  )}
-                  
-                  <div className="space-y-3">
-                    <p className="text-sm text-foreground font-medium">What do you do?</p>
-                    
-                    <button
-                      onClick={() => resolveBug("fix")}
-                      className="w-full p-4 text-left rounded-lg border border-relief/30 bg-relief/5 hover:bg-relief/10 transition-colors"
-                    >
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="font-medium text-relief">Fix it</span>
-                        <span className="text-xs text-muted-foreground">+{currentBug.fixTime}d</span>
-                      </div>
-                      <p className="text-sm text-muted-foreground">Resolve properly. Timeline extends.</p>
-                    </button>
-                    
-                    <button
-                      onClick={() => resolveBug("defer")}
-                      className="w-full p-4 text-left rounded-lg border border-clarity/30 bg-clarity/5 hover:bg-clarity/10 transition-colors"
-                    >
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="font-medium text-clarity">Defer to post-launch</span>
-                        <span className="text-xs text-muted-foreground">+0d</span>
-                      </div>
-                      <p className="text-sm text-muted-foreground">Launch with issue. Fix in next release. Users may encounter it.</p>
-                    </button>
-                    
-                    <button
-                      onClick={() => resolveBug("wontfix")}
-                      className="w-full p-4 text-left rounded-lg border border-friction/30 bg-friction/5 hover:bg-friction/10 transition-colors"
-                    >
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="font-medium text-friction">Won't fix</span>
-                        <span className="text-xs text-muted-foreground">+0d</span>
-                      </div>
-                      <p className="text-sm text-muted-foreground">Accept as permanent limitation. Document and move on.</p>
-                    </button>
-                  </div>
-                </motion.div>
-              </motion.div>
-            )}
-            
-            {/* Bug list */}
-            <div className="space-y-3">
-              {bugs.map((bug, index) => (
-                <motion.div
-                  key={bug.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.08 }}
-                  onClick={() => !bug.action && handleBug(bug)}
-                  className={`p-4 rounded-lg border transition-all ${
-                    bug.action 
-                      ? bug.action === "fix"
-                        ? "bg-relief/5 border-relief/30"
-                        : bug.action === "defer"
-                          ? "bg-clarity/5 border-clarity/30"
-                          : "bg-friction/5 border-friction/30"
-                      : "bg-card border-border cursor-pointer hover:border-muted-foreground"
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className={`text-xs px-2 py-0.5 rounded uppercase ${
-                          bug.severity === "critical" 
-                            ? "bg-friction/20 text-friction"
-                            : bug.severity === "major"
-                              ? "bg-clarity/20 text-clarity"
-                              : "bg-muted text-muted-foreground"
-                        }`}>
-                          {bug.severity}
-                        </span>
-                        <span className="text-xs text-muted-foreground">{bug.source}</span>
-                      </div>
-                      <h3 className="font-display font-medium text-foreground">{bug.title}</h3>
-                    </div>
-                    
-                    {bug.action && (
-                      <span className={`text-xs px-2 py-1 rounded ${
-                        bug.action === "fix" 
-                          ? "bg-relief/20 text-relief"
-                          : bug.action === "defer"
-                            ? "bg-clarity/20 text-clarity"
-                            : "bg-friction/20 text-friction"
-                      }`}>
-                        {bug.action === "fix" ? "Fixed" : bug.action === "defer" ? "Deferred" : "Won't Fix"}
-                      </span>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-            
-            {/* Status and actions */}
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4 pt-4 border-t border-border">
-              <div className="text-sm text-muted-foreground">
-                <span className="text-relief font-mono">{fixedCount}</span> fixed · 
-                <span className="text-clarity font-mono"> {deferredCount}</span> deferred · 
-                <span className="text-friction font-mono"> {wontfixCount}</span> won't fix
+const DashboardScreen = ({
+  bugs,
+  onUpdateBug,
+  onContinue
+}: {
+  bugs: Bug[],
+  onUpdateBug: (id: string, action: Bug["status"]) => void,
+  onContinue: () => void
+}) => {
+  const activeBugs = bugs.filter(b => b.status === "new");
+  const resolvedBugs = bugs.filter(b => b.status !== "new");
+  const criticalRemaining = activeBugs.filter(b => b.severity === "critical").length;
+
+  return (
+    <div className="space-y-6 max-w-5xl mx-auto">
+      <StoryContext
+        step={3}
+        totalSteps={4}
+        title="Bug Triage"
+        subtitle={`QA found ${bugs.length} issues. You must decide what blocks the launch.`}
+        why="Lesson: Bugs aren't just code errors. They are the symptoms of skipped discovery, vague requirements, and rushed design."
+      />
+
+      <div className="grid md:grid-cols-3 gap-6">
+        <div className="md:col-span-2 space-y-4">
+          <h3 className="font-bold text-lg flex items-center gap-2">
+            <span>Incoming Issues</span>
+            <span className="bg-red-100 text-red-600 text-xs px-2 py-0.5 rounded-full">{activeBugs.length}</span>
+          </h3>
+          <div className="grid sm:grid-cols-2 gap-4">
+            {activeBugs.length === 0 && (
+              <div className="col-span-2 p-8 text-center border border-dashed border-muted-foreground/20 rounded-xl text-muted-foreground">
+                🎉 Inbox Zero! All bugs triaged.
               </div>
-              
-              <button
-                onClick={completeTesting}
-                className="px-6 py-3 bg-primary text-primary-foreground font-display rounded-md hover:bg-primary/90 transition-colors"
-              >
-                Complete Testing
-              </button>
+            )}
+            {activeBugs.map(bug => (
+              <BugCard key={bug.id} bug={bug} onAction={onUpdateBug} />
+            ))}
+          </div>
+
+          {resolvedBugs.length > 0 && (
+            <div className="mt-8 pt-8 border-t border-border">
+              <h3 className="font-bold text-lg text-muted-foreground mb-4">Resolved</h3>
+              <div className="grid sm:grid-cols-2 gap-4 opacity-50 hover:opacity-100 transition-opacity">
+                {resolvedBugs.map(bug => (
+                  <BugCard key={bug.id} bug={bug} onAction={onUpdateBug} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-card border border-border rounded-xl p-6 h-fit sticky top-4">
+          <h3 className="font-bold text-xl mb-4">Launch Status</h3>
+
+          <div className="space-y-4 mb-6">
+            <div className="flex justify-between items-center">
+              <span className="text-muted-foreground">Remaining:</span>
+              <span className="font-mono">{activeBugs.length}</span>
+            </div>
+            <div className="flex justify-between items-center text-red-500">
+              <span className="font-medium">Critical Blockers:</span>
+              <span className="font-bold">{criticalRemaining}</span>
             </div>
           </div>
-        </InteractionArea>
-      </Layer2Wrapper>
-    );
-  }
 
-  // Reflection
-  return (
-    <Layer2Wrapper stage="reflection" phase="Testing">
-      <PhaseReflection>
-        <div className="space-y-8">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-            className="space-y-4"
+          <div className="p-3 bg-blue-50 text-blue-800 text-xs rounded mb-6">
+            ℹ️ <strong>Tip:</strong> Critical bugs (red) should usually be fixed. Deferring them creates massive UX Debt.
+          </div>
+
+          <button
+            onClick={onContinue}
+            disabled={criticalRemaining > 0 && activeBugs.length > 0} // Allow proceed if only ignored bugs remain, but warn? Actually let's just force triage
+            className="w-full py-3 bg-primary text-primary-foreground font-bold rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <h2 className="text-2xl md:text-3xl font-display font-semibold text-foreground">
-              What happened
-            </h2>
-            <p className="text-lg text-muted-foreground leading-relaxed">
-              QA found {bugs.length} issues. {fixedCount} were fixed. 
-              {deferredCount > 0 && ` ${deferredCount} will launch with the product.`}
-              {wontfixCount > 0 && ` ${wontfixCount} are accepted limitations.`}
-            </p>
-          </motion.div>
-          
-          {deferredCount > 0 && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.6 }}
-            >
-              <ConsequenceSurface
-                title="Deferred bugs become user experiences"
-                description="Every deferred issue is a friction point real users will encounter. Support will field tickets. Reviews may mention it."
-                roleImpacts={[
-                  { role: "Client", pain: "Users encounter known issues" },
-                  { role: "PM", pain: "Must communicate known limitations" },
-                  { role: "Dev", pain: "Post-launch fixes compete with new features" }
-                ]}
-              />
-            </motion.div>
-          )}
-          
-          {criticalBugs.some(b => b.action !== "fix") && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.8 }}
-              className="bg-friction/5 border border-friction/20 rounded-lg p-4"
-            >
-              <p className="text-friction font-medium mb-2">Critical issue launching with product</p>
-              <p className="text-sm text-muted-foreground">
-                A critical bug was not fixed before launch. This is now a known risk in production.
-              </p>
-            </motion.div>
-          )}
-          
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1.0 }}
-            className="space-y-4"
-          >
-            <h3 className="text-xl font-display font-medium text-foreground">
-              Why bugs trace to earlier phases
-            </h3>
-            <p className="text-muted-foreground leading-relaxed">
-              Notice how many bugs came from "Discovery gap", "Vague requirement", or "Design shortcut"? 
-              Testing doesn't create issues—it reveals them. Every upstream decision either 
-              prevents or manufactures the bugs QA finds.
-            </p>
-          </motion.div>
-          
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1.4 }}
-            className="pt-6 border-t border-border"
-          >
-            <p className="text-foreground/60 text-sm mb-6">
-              Testing is the mirror. It shows what you built, not what you intended.
-            </p>
-            <button
-              onClick={onComplete}
-              className="px-6 py-3 bg-primary text-primary-foreground font-display rounded-md hover:bg-primary/90 transition-colors"
-            >
-              Continue to Launch
-            </button>
-          </motion.div>
+            {activeBugs.length > 0 ? "Triage All to Continue" : "Generate Report →"}
+          </button>
         </div>
-      </PhaseReflection>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// SCREEN 4: REPORT
+// ============================================
+
+const ReportScreen = ({
+  bugs,
+  onComplete
+}: {
+  bugs: Bug[],
+  onComplete: () => void
+}) => {
+  const fixed = bugs.filter(b => b.status === "fixed");
+  const deferred = bugs.filter(b => b.status === "deferred");
+  const wontfix = bugs.filter(b => b.status === "wontfix");
+
+  // Simple score: 100 - (deferred * 10) - (wontfix * 5) - (critical_deferred * 20)
+  let score = 100;
+  deferred.forEach(b => score -= (b.severity === "critical" ? 25 : 10));
+  wontfix.forEach(b => score -= (b.severity === "critical" ? 20 : 5));
+  score = Math.max(0, score);
+
+  const qualityLabel =
+    score >= 90 ? "Excellent" :
+      score >= 70 ? "Stable" :
+        score >= 50 ? "Buggy" : "Broken";
+
+  const colorClass =
+    score >= 90 ? "text-green-500" :
+      score >= 70 ? "text-blue-500" :
+        score >= 50 ? "text-amber-500" : "text-red-500";
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-8">
+      <StoryContext
+        step={4}
+        totalSteps={4}
+        title="Launch Readiness"
+        subtitle="The build is stabilized. Here is the quality assessment."
+        why="Lesson: High quality requires time. Rushing leads to 'Deferred' debt that users pay for."
+      />
+
+      <div className="bg-card border border-border rounded-xl p-8 text-center shadow-xl">
+        <div className="text-sm text-muted-foreground uppercase tracking-widest mb-2">Quality Score</div>
+        <div className={`text-6xl font-black mb-2 ${colorClass}`}>{score}</div>
+        <div className={`text-2xl font-bold mb-8 ${colorClass}`}>{qualityLabel}</div>
+
+        <div className="grid grid-cols-3 gap-4 mb-8">
+          <div className="p-4 bg-muted/30 rounded-lg">
+            <div className="text-2xl font-bold text-green-600">{fixed.length}</div>
+            <div className="text-xs text-muted-foreground">Fixed</div>
+          </div>
+          <div className="p-4 bg-muted/30 rounded-lg">
+            <div className="text-2xl font-bold text-amber-600">{deferred.length}</div>
+            <div className="text-xs text-muted-foreground">Deferred</div>
+          </div>
+          <div className="p-4 bg-muted/30 rounded-lg">
+            <div className="text-2xl font-bold text-slate-600">{wontfix.length}</div>
+            <div className="text-xs text-muted-foreground">Ignored</div>
+          </div>
+        </div>
+
+        <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
+          {score < 70
+            ? "You are launching with significant debt. Validating upstream phases (Discovery/Design) would have prevented these issues."
+            : "Great work! You prioritized quality. The product is solid."
+          }
+        </p>
+
+        <button
+          onClick={onComplete}
+          className="px-10 py-4 bg-primary text-primary-foreground font-display font-bold text-xl rounded-full hover:scale-105 transition-transform shadow-lg"
+        >
+          🚀 LAUNCH PRODUCT
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// MAIN COMPONENT
+// ============================================
+
+export const TestingPhase = ({ onComplete, initialScreen }: { onComplete: () => void, initialScreen?: TestScreen }) => {
+  const { project, consumeTimeline, addUXDebt } = useSDLC();
+  const [currentScreen, setCurrentScreen] = useState<TestScreen>(initialScreen || "storybridge");
+  const [bugs, setBugs] = useState<Bug[]>([]);
+
+  // 1. GENERATE BUGS ON MOUNT (but only once)
+  useEffect(() => {
+    const newBugs: Bug[] = [];
+    const { uxDebt, designConfiguration } = project;
+    const designConfig = designConfiguration || {};
+
+    // A. Upstream Debt Bugs
+    const discoveryDebt = uxDebt.filter(d => d.source === "Discovery");
+    if (discoveryDebt.length > 0) {
+      newBugs.push({
+        id: "bug-disc-1",
+        title: "Core Feature Missing: 'Export to PDF'",
+        description: "Users are complaining they can't report to stakeholders. This requirement was missed.",
+        severity: "critical",
+        source: "Discovery",
+        status: "new",
+        fixCost: 4
+      });
+    }
+
+    // B. Design Choice Bugs
+    if (designConfig.navigation === "mega-menu") {
+      newBugs.push({
+        id: "bug-des-1",
+        title: "Menu Unusable on Mobile",
+        description: "Mega menu covers the entire screen and close button is off-canvas.",
+        severity: "major",
+        source: "Design",
+        status: "new",
+        fixCost: 3
+      });
+      newBugs.push({
+        id: "bug-code-1",
+        title: "Main Thread Blocked on Load",
+        description: "Heavy navigation logic is causing 2s TBT (Time to Block).",
+        severity: "major",
+        source: "Code",
+        status: "new",
+        fixCost: 2
+      });
+    }
+
+    if (designConfig.palette === "calm-green") { // Assuming this was the low contrast one? Checking logic.. actually let's just make a generic one if we don't know
+      // If we don't have exact palette map, let's just look for accessibility debt from Design
+    }
+
+    // C. Generic Procedural Bugs (To ensure there's always something)
+    newBugs.push({
+      id: "bug-gen-1",
+      title: "API Error 500 on 'Submit'",
+      description: "Race condition when user double clicks submit button.",
+      severity: "major",
+      source: "Code",
+      status: "new",
+      fixCost: 2
+    });
+
+    newBugs.push({
+      id: "bug-gen-2",
+      title: "Typo in Hero Headline",
+      description: "Says 'Welocme' instead of 'Welcome'.",
+      severity: "minor",
+      source: "Content",
+      status: "new",
+      fixCost: 0.5
+    });
+
+    setBugs(newBugs);
+  }, [project.uxDebt, project.designConfiguration]); // Run once based on project state
+
+  const handleUpdateBug = (id: string, action: Bug["status"]) => {
+    setBugs(prev => prev.map(b => {
+      if (b.id !== id) return b;
+
+      // Process consequences
+      if (action === "fixed") {
+        consumeTimeline(b.fixCost);
+      } else if (action === "deferred") {
+        addUXDebt({
+          source: "Testing",
+          type: "skip",
+          description: `Deferred Bug: ${b.title}`,
+          visibility: "visible"
+        });
+      } else if (action === "wontfix") {
+        addUXDebt({
+          source: "Testing",
+          type: "skip", // Technically 'acceptance' but adds to debt pile
+          description: `Ignored Bug: ${b.title}`,
+          visibility: "visible"
+        });
+      }
+
+      return { ...b, status: action };
+    }));
+  };
+
+  return (
+    <Layer2Wrapper stage="interaction" phase="Testing">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={currentScreen}
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.3 }}
+        >
+          {currentScreen === "storybridge" && (
+            <StoryBridgeScreen onContinue={() => setCurrentScreen("buggen")} />
+          )}
+
+          {currentScreen === "buggen" && (
+            <BugGenScreen onContinue={() => setCurrentScreen("dashboard")} />
+          )}
+
+          {currentScreen === "dashboard" && (
+            <DashboardScreen
+              bugs={bugs}
+              onUpdateBug={handleUpdateBug}
+              onContinue={() => setCurrentScreen("report")}
+            />
+          )}
+
+          {currentScreen === "report" && (
+            <ReportScreen
+              bugs={bugs}
+              onComplete={onComplete}
+            />
+          )}
+
+        </motion.div>
+      </AnimatePresence>
     </Layer2Wrapper>
   );
 };

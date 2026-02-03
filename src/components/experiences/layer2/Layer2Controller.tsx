@@ -2,16 +2,18 @@ import { useState, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { SDLCProvider, useSDLC } from "./SDLCContext";
 import { Layer2Intro } from "./Layer2Intro";
-import { DiscoveryPhase } from "./phases/DiscoveryPhase";
-import { RequirementsPhase } from "./phases/RequirementsPhase";
-import { DesignPhase } from "./phases/DesignPhase";
-import { DevelopmentPhase } from "./phases/DevelopmentPhase";
-import { TestingPhase } from "./phases/TestingPhase";
-import { LaunchPhase } from "./phases/LaunchPhase";
-import { MaintenancePhase } from "./phases/MaintenancePhase";
+import { DiscoveryPhaseNew } from "./phases/DiscoveryPhaseNew";
+import { RequirementsPhaseNew } from "./phases/RequirementsPhaseNew";
+import { DesignPhaseNew } from "./phases/DesignPhaseNew";
+import { DevelopmentPhase, DevScreen } from "./phases/DevelopmentPhase";
+import { TestingPhase, TestScreen } from "./phases/TestingPhase";
+import { LaunchPhase, LaunchScreen } from "./phases/LaunchPhase";
+import { MaintenancePhase, MaintenanceStage } from "./phases/MaintenancePhase";
 import { Layer2Complete } from "./Layer2Complete";
 
-type Layer2Step = 
+export type { DevScreen, TestScreen, LaunchScreen, MaintenanceStage };
+
+export type Layer2Step =
   | "intro"
   | "discovery"
   | "requirements"
@@ -22,7 +24,37 @@ type Layer2Step =
   | "maintenance"
   | "complete";
 
-const LAYER2_ORDER: Layer2Step[] = [
+export type DiscoveryScreen =
+  | "email"
+  | "brief"
+  | "persona"
+  | "pressure"
+  | "consequence"
+  | "rootcause"
+  | "principle";
+
+export type RequirementsScreen =
+  | "storybridge"
+  | "thebrief"
+  | "spotvagueness"
+  | "definewithrahul"
+  | "prioritymatrix"
+  | "clientpushback"
+  | "consequence"
+  | "takeaway";
+
+export type DesignScreen =
+  | "storybridge"
+  | "wireframing"
+  | "visualdesign"
+  | "navigation"
+  | "forms"
+  | "testing"
+  | "reflection"
+  | "consequence"
+  | "takeaway";
+
+export const LAYER2_ORDER: Layer2Step[] = [
   "intro",
   "discovery",
   "requirements",
@@ -34,22 +66,108 @@ const LAYER2_ORDER: Layer2Step[] = [
   "complete"
 ];
 
+export const DISCOVERY_SCREENS: DiscoveryScreen[] = [
+  "clientchat",
+  "teamchat",
+  "email",
+  "brief",
+  "persona",
+  "pressure",
+  "consequence",
+  "comparison",
+  "rootcause",
+  "principle",
+  "discoverymore",
+  "takeaway"
+] as any[];
+
+export const REQUIREMENTS_SCREENS: RequirementsScreen[] = [
+  "storybridge",
+  "thebrief",
+  "spotvagueness",
+  "definewithrahul",
+  "prioritymatrix",
+  "clientpushback",
+  "consequence",
+  "takeaway"
+];
+
+export const DESIGN_SCREENS: DesignScreen[] = [
+  "storybridge",
+  "wireframing",
+  "visualdesign",
+  "navigation",
+  "forms",
+  "testing",
+  "reflection",
+  "consequence",
+  "takeaway"
+];
+
+export const DEV_SCREENS: DevScreen[] = [
+  "storybridge",
+  "techstack",
+  "assembly",
+  "integration",
+  "report",
+  "takeaway"
+];
+
+export const TEST_SCREENS: TestScreen[] = [
+  "storybridge",
+  "buggen",
+  "dashboard",
+  "report"
+];
+
+export const LAUNCH_SCREENS: LaunchScreen[] = [
+  "storybridge",
+  "deploy",
+  "livefeed",
+  "scorecard"
+];
+
+export const MAINTENANCE_STAGES: MaintenanceStage[] = [
+  "context",
+  "interaction",
+  "reflection"
+];
+
 interface Layer2ControllerInnerProps {
   onComplete: () => void;
   onRestart: () => void;
+  initialStep?: Layer2Step;
+  initialDiscoveryScreen?: DiscoveryScreen;
+  initialRequirementsScreen?: RequirementsScreen;
+  initialDesignScreen?: DesignScreen;
+  initialDevScreen?: DevScreen;
+  initialTestScreen?: TestScreen;
+  initialLaunchScreen?: LaunchScreen;
+  initialMaintenanceStage?: MaintenanceStage;
 }
 
-const Layer2ControllerInner = ({ onComplete, onRestart }: Layer2ControllerInnerProps) => {
-  const [currentStep, setCurrentStep] = useState<Layer2Step>("intro");
+const Layer2ControllerInner = ({
+  onComplete,
+  onRestart,
+  initialStep,
+  initialDiscoveryScreen,
+  initialRequirementsScreen,
+  initialDesignScreen,
+  initialDevScreen,
+  initialTestScreen,
+  initialLaunchScreen,
+  initialMaintenanceStage
+}: Layer2ControllerInnerProps) => {
+  const [currentStep, setCurrentStep] = useState<Layer2Step>(initialStep || "intro");
   const { reset } = useSDLC();
-  
+
   const goToNext = useCallback(() => {
     const currentIndex = LAYER2_ORDER.indexOf(currentStep);
     if (currentIndex < LAYER2_ORDER.length - 1) {
       setCurrentStep(LAYER2_ORDER[currentIndex + 1]);
     }
   }, [currentStep]);
-  
+
   const restart = useCallback(() => {
     reset();
     setCurrentStep("intro");
@@ -68,52 +186,49 @@ const Layer2ControllerInner = ({ onComplete, onRestart }: Layer2ControllerInnerP
         {currentStep === "intro" && (
           <Layer2Intro onStart={goToNext} />
         )}
-        
+
         {currentStep === "discovery" && (
-          <DiscoveryPhase onComplete={goToNext} />
+          <DiscoveryPhaseNew onComplete={goToNext} initialScreen={initialDiscoveryScreen} />
         )}
-        
+
         {currentStep === "requirements" && (
-          <RequirementsPhase onComplete={goToNext} />
+          <RequirementsPhaseNew onComplete={goToNext} initialScreen={initialRequirementsScreen} />
         )}
-        
+
         {currentStep === "design" && (
-          <DesignPhase onComplete={goToNext} />
+          <DesignPhaseNew onComplete={goToNext} initialScreen={initialDesignScreen} />
         )}
-        
+
         {currentStep === "development" && (
-          <DevelopmentPhase onComplete={goToNext} />
+          <DevelopmentPhase onComplete={goToNext} initialScreen={initialDevScreen} />
         )}
-        
+
         {currentStep === "testing" && (
-          <TestingPhase onComplete={goToNext} />
+          <TestingPhase onComplete={goToNext} initialScreen={initialTestScreen} />
         )}
-        
+
         {currentStep === "launch" && (
-          <LaunchPhase onComplete={goToNext} />
+          <LaunchPhase onComplete={goToNext} initialScreen={initialLaunchScreen} />
         )}
-        
+
         {currentStep === "maintenance" && (
-          <MaintenancePhase onComplete={goToNext} />
+          <MaintenancePhase onComplete={goToNext} initialStage={initialMaintenanceStage} />
         )}
-        
+
         {currentStep === "complete" && (
-          <Layer2Complete onRestart={restart} />
+          <Layer2Complete onRestart={restart} onNext={onComplete} />
         )}
       </motion.div>
     </AnimatePresence>
   );
 };
 
-interface Layer2ControllerProps {
-  onComplete: () => void;
-  onRestart: () => void;
-}
+interface Layer2ControllerProps extends Layer2ControllerInnerProps { }
 
-export const Layer2Controller = ({ onComplete, onRestart }: Layer2ControllerProps) => {
+export const Layer2Controller = (props: Layer2ControllerProps) => {
   return (
     <SDLCProvider>
-      <Layer2ControllerInner onComplete={onComplete} onRestart={onRestart} />
+      <Layer2ControllerInner {...props} />
     </SDLCProvider>
   );
 };

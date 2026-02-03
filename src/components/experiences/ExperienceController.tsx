@@ -10,7 +10,9 @@ import { DelayedResponseExperience } from "./DelayedResponseExperience";
 import { PatternPause } from "./PatternPause";
 import { BridgeToWork } from "./BridgeToWork";
 import { Layer15Controller } from "./layer15/Layer15Controller";
-import { Layer2Controller } from "./layer2/Layer2Controller";
+import { Layer2Controller, Layer2Step, DiscoveryScreen, RequirementsScreen, DesignScreen, DevScreen, TestScreen, LaunchScreen, MaintenanceStage, LAYER2_ORDER, DISCOVERY_SCREENS, REQUIREMENTS_SCREENS, DESIGN_SCREENS } from "./layer2/Layer2Controller";
+import { InternalExperience } from "./internal/InternalExperience";
+import { DebugMenu } from "../common/DebugMenu";
 
 type ExperienceStep =
   | "intro"
@@ -21,7 +23,8 @@ type ExperienceStep =
   | "pattern-pause"
   | "bridge"
   | "layer15"
-  | "layer2";
+  | "layer2"
+  | "internal-training";
 
 const EXPERIENCE_ORDER: ExperienceStep[] = [
   "intro",
@@ -32,14 +35,31 @@ const EXPERIENCE_ORDER: ExperienceStep[] = [
   "pattern-pause",
   "bridge",
   "layer15",
-  "layer2"
+  "layer2",
+  "internal-training"
 ];
+
+// ... (keep screen names constants if present, skipping for brevity in replacement if possible, but replace tool needs context)
+// Actually I will just target the Inner component to avoid messing with constants block if I can match content. 
 
 const ExperienceControllerInner = () => {
   const [currentStep, setCurrentStep] = useState<ExperienceStep>("intro");
+  const [layer2InitialStep, setLayer2InitialStep] = useState<Layer2Step | undefined>(undefined);
+  const [layer2InitialScreen, setLayer2InitialScreen] = useState<DiscoveryScreen | undefined>(undefined);
+  const [layer2InitialRequirementsScreen, setLayer2InitialRequirementsScreen] = useState<RequirementsScreen | undefined>(undefined);
+  const [layer2InitialDesignScreen, setLayer2InitialDesignScreen] = useState<DesignScreen | undefined>(undefined);
+
+  // NEW STATES
+  const [layer2InitialDevScreen, setLayer2InitialDevScreen] = useState<DevScreen | undefined>(undefined);
+  const [layer2InitialTestScreen, setLayer2InitialTestScreen] = useState<TestScreen | undefined>(undefined);
+  const [layer2InitialLaunchScreen, setLayer2InitialLaunchScreen] = useState<LaunchScreen | undefined>(undefined);
+  const [layer2InitialMaintenanceStage, setLayer2InitialMaintenanceStage] = useState<MaintenanceStage | undefined>(undefined);
+
+  const [layer2Key, setLayer2Key] = useState(0); // Force remount when changing screens
   const { state, completeLayer1Experience, setPatternPauseSeen, setBridgeSeen, setCurrentLayer } = useGlobalExperience();
 
   const goToNext = useCallback(() => {
+    // ... (keep logic)
     const currentIndex = EXPERIENCE_ORDER.indexOf(currentStep);
     if (currentIndex < EXPERIENCE_ORDER.length - 1) {
       const nextStep = EXPERIENCE_ORDER[currentIndex + 1];
@@ -60,6 +80,14 @@ const ExperienceControllerInner = () => {
       }
       if (nextStep === "layer2") {
         setCurrentLayer("layer2");
+        setLayer2InitialStep(undefined);
+        setLayer2InitialScreen(undefined);
+        setLayer2InitialRequirementsScreen(undefined);
+        setLayer2InitialDesignScreen(undefined);
+        setLayer2InitialDevScreen(undefined);
+        setLayer2InitialTestScreen(undefined);
+        setLayer2InitialLaunchScreen(undefined);
+        setLayer2InitialMaintenanceStage(undefined);
       }
     }
   }, [currentStep, completeLayer1Experience, setPatternPauseSeen, setBridgeSeen, setCurrentLayer]);
@@ -67,11 +95,43 @@ const ExperienceControllerInner = () => {
   const restart = useCallback(() => {
     setCurrentStep("intro");
     setCurrentLayer("layer1");
+    setLayer2InitialStep(undefined);
+    setLayer2InitialScreen(undefined);
+    setLayer2InitialRequirementsScreen(undefined);
+    setLayer2InitialDesignScreen(undefined);
+    setLayer2InitialDevScreen(undefined);
+    setLayer2InitialTestScreen(undefined);
+    setLayer2InitialLaunchScreen(undefined);
+    setLayer2InitialMaintenanceStage(undefined);
   }, [setCurrentLayer]);
 
   const goBackToLayer1 = useCallback(() => {
     setCurrentStep("bridge");
     setCurrentLayer("layer1");
+  }, [setCurrentLayer]);
+
+  // Debug: Jump to specific Layer 2 screen
+  const jumpToLayer2Screen = useCallback((
+    step: Layer2Step,
+    disc?: DiscoveryScreen,
+    req?: RequirementsScreen,
+    des?: DesignScreen,
+    dev?: DevScreen,
+    test?: TestScreen,
+    launch?: LaunchScreen,
+    maint?: MaintenanceStage
+  ) => {
+    setCurrentStep("layer2");
+    setCurrentLayer("layer2");
+    setLayer2InitialStep(step);
+    setLayer2InitialScreen(disc);
+    setLayer2InitialRequirementsScreen(req);
+    setLayer2InitialDesignScreen(des);
+    setLayer2InitialDevScreen(dev);
+    setLayer2InitialTestScreen(test);
+    setLayer2InitialLaunchScreen(launch);
+    setLayer2InitialMaintenanceStage(maint);
+    setLayer2Key(prev => prev + 1); // Force remount
   }, [setCurrentLayer]);
 
   // Show layer switcher always
@@ -159,10 +219,46 @@ const ExperienceControllerInner = () => {
           )}
 
           {currentStep === "layer2" && (
-            <Layer2Controller onComplete={() => { }} onRestart={restart} />
+            <Layer2Controller
+              key={layer2Key}
+              onComplete={goToNext}
+              onRestart={restart}
+              initialStep={layer2InitialStep}
+              initialDiscoveryScreen={layer2InitialScreen}
+              initialRequirementsScreen={layer2InitialRequirementsScreen}
+              initialDesignScreen={layer2InitialDesignScreen}
+              initialDevScreen={layer2InitialDevScreen}
+              initialTestScreen={layer2InitialTestScreen}
+              initialLaunchScreen={layer2InitialLaunchScreen}
+              initialMaintenanceStage={layer2InitialMaintenanceStage}
+            />
+          )}
+
+          {currentStep === "internal-training" && (
+            <InternalExperience onBack={restart} />
           )}
         </motion.div>
       </AnimatePresence>
+
+      {/* Debug Menu */}
+      <DebugMenu
+        currentStep={currentStep}
+        onJumpToStep={(step) => {
+          setCurrentStep(step);
+          if (step === "layer15") setCurrentLayer("layer1.5");
+          else if (step === "layer2") {
+            setCurrentLayer("layer2");
+            setLayer2InitialStep(undefined);
+            setLayer2InitialScreen(undefined);
+            setLayer2Key(prev => prev + 1);
+          }
+          else if (step === "internal-training") {
+            // Internal training logic if needed
+          }
+          else setCurrentLayer("layer1");
+        }}
+        onJumpToLayer2={jumpToLayer2Screen}
+      />
     </>
   );
 };

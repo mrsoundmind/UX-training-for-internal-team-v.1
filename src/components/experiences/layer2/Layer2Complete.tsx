@@ -4,9 +4,10 @@ import { useSDLC } from "./SDLCContext";
 
 interface Layer2CompleteProps {
   onRestart: () => void;
+  onNext?: () => void;
 }
 
-export const Layer2Complete = ({ onRestart }: Layer2CompleteProps) => {
+export const Layer2Complete = ({ onRestart, onNext }: Layer2CompleteProps) => {
   const { project } = useSDLC();
 
   // Calculate journey summary
@@ -178,14 +179,25 @@ export const Layer2Complete = ({ onRestart }: Layer2CompleteProps) => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 3.8 }}
-          className="text-center"
+          className="text-center space-y-4"
         >
-          <button
-            onClick={onRestart}
-            className="px-10 py-5 bg-secondary text-secondary-foreground font-display text-xl rounded-md hover:bg-secondary/80 transition-all duration-300"
-          >
-            Experience Again
-          </button>
+          {onNext && (
+            <button
+              onClick={onNext}
+              className="px-10 py-5 bg-primary text-primary-foreground font-display text-xl rounded-md hover:bg-primary/90 transition-all duration-300 shadow-lg hover:shadow-xl w-full md:w-auto"
+            >
+              Continue to Team Training →
+            </button>
+          )}
+
+          <div>
+            <button
+              onClick={onRestart}
+              className="px-10 py-5 bg-secondary text-secondary-foreground font-display text-xl rounded-md hover:bg-secondary/80 transition-all duration-300"
+            >
+              Experience Again
+            </button>
+          </div>
         </motion.div>
       </div>
     </div>

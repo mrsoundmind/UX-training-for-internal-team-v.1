@@ -37,6 +37,7 @@ export interface ProjectState {
   roleImpacts: RoleImpact[];
   escalationTriggered: boolean;
   noGoodOptionTriggered: boolean;
+  designConfiguration: any; // Flexible type for now
 }
 
 const initialState: ProjectState = {
@@ -50,6 +51,7 @@ const initialState: ProjectState = {
   roleImpacts: [],
   escalationTriggered: false,
   noGoodOptionTriggered: false,
+  designConfiguration: null,
 };
 
 interface SDLCContextType {
@@ -67,6 +69,8 @@ interface SDLCContextType {
   getVisibleDebt: () => UXDebt[];
   getPhaseDebt: (phase: string) => UXDebt[];
   getTotalDebt: () => number;
+  designConfiguration: any; // Flexible type for now to avoid circular deps
+  setDesignConfiguration: (config: any) => void;
   reset: () => void;
 }
 
@@ -109,8 +113,8 @@ export const SDLCProvider = ({ children }: { children: ReactNode }) => {
   const surfaceUXDebt = useCallback((debtId: string) => {
     setProject(prev => ({
       ...prev,
-      uxDebt: prev.uxDebt.map(d => 
-        d.id === debtId 
+      uxDebt: prev.uxDebt.map(d =>
+        d.id === debtId
           ? { ...d, visibility: d.visibility === "hidden" ? "surfacing" : "visible" } as UXDebt
           : d
       )
@@ -179,6 +183,13 @@ export const SDLCProvider = ({ children }: { children: ReactNode }) => {
     return project.uxDebt.length;
   }, [project.uxDebt]);
 
+  const setDesignConfiguration = useCallback((config: any) => {
+    setProject(prev => ({
+      ...prev,
+      designConfiguration: config
+    }));
+  }, []);
+
   const reset = useCallback(() => {
     setProject(initialState);
   }, []);
@@ -199,6 +210,7 @@ export const SDLCProvider = ({ children }: { children: ReactNode }) => {
       getVisibleDebt,
       getPhaseDebt,
       getTotalDebt,
+      setDesignConfiguration,
       reset
     }}>
       {children}
